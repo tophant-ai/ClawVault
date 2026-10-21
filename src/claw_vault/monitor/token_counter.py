@@ -6,12 +6,17 @@ import json
 import threading
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 import structlog
 
 logger = structlog.get_logger()
 
-# Approximate pricing per 1K tokens (USD) — input / output
+# Approximate pricing per 1K tokens (USD) — input / output.
+# MiniMax-M3 uses the published standard rate; the long-context rate is omitted
+# because the source pricing threshold is published as "512k" without an exact
+# integer expansion and this counter only has an estimate of token count.
+MINIMAX_DEFAULT_MODEL = "MiniMax-M3.1-Flash"
 MODEL_PRICING: dict[str, tuple[float, float]] = {
     "gpt-4": (0.03, 0.06),
     "gpt-4-turbo": (0.01, 0.03),
@@ -24,7 +29,9 @@ MODEL_PRICING: dict[str, tuple[float, float]] = {
     "claude-3.5-sonnet": (0.003, 0.015),
     # MiniMax text models (global api.minimax.io / China api.minimaxi.com).
     # Input / output per 1K tokens derived from per-million-token pricing.
-    "MiniMax-M3": (0.0006, 0.0024),
+    "MiniMax-M3.1-Flash": (0.00015, 0.0006),
+    "MiniMax-M3": (0.0003, 0.0012),
+    # Keep attribution and cost accounting for explicit legacy requests.
     "MiniMax-M2.7": (0.0003, 0.0012),
     "default": (0.005, 0.015),
 }
@@ -121,24 +128,26 @@ class TokenCounter:
             )
 
     def detect_model_from_url(self, url: str) -> str:
-        """Attempt to detect model name from API URL path."""
-        if "minimax" in url:
-            return "MiniMax-M3"
-        elif "openai" in url:
+        """Attempt to detect model name from the API URL and provider defaults."""
+        if urlsplit(url).hostname in {"api.minimax.io", "api.minimaxi.com"}:
+            return MINIMAX_DEFAULT_MODEL
+        if "openai" in url:
             return "gpt-4o"
-        elif "anthropic" in url:
+        if "anthropic" in url:
             return "claude-3.5-sonnet"
         return "default"
 
     def detect_model_from_request(self, url: str, body: str) -> str:
-        """Detect supported request models before falling back to URL attribution."""
-        if "minimax" in url.lower():
-            try:
-                data = json.loads(body)
-            except (json.JSONDecodeError, TypeError):
-                data = None
-            if isinstance(data, dict):
-                model = data.get("model")
-                if model in {"MiniMax-M3", "MiniMax-M2.7"}:
-                    return model
-        return self.detect_model_from_url(url)
+        """Preserve an explicit request model before applying provider defaults."""
+        if urlsplit(url).hostname not in {"api.minimax.io", "api.minimaxi.com"}:
+            return self.detect_model_from_url(url)
+
+        try:
+            data = json.loads(body)
+        except (json.JSONDecodeError, TypeError):
+            data = None
+        if isinstance(data, dict):
+            model = data.get("model")
+            if isinstance(model, str) and model.strip():
+                return model
+        return MINIMAX_DEFAULT_MODEL

@@ -14,7 +14,8 @@ class TestTokenCounter:
         assert cost > 0
 
     def test_estimate_minimax_cost(self, token_counter):
-        assert token_counter.estimate_cost(1000, 1000, "MiniMax-M3") == 0.003
+        assert token_counter.estimate_cost(1000, 1000, "MiniMax-M3.1-Flash") == 0.00075
+        assert token_counter.estimate_cost(1000, 1000, "MiniMax-M3") == 0.0015
         assert token_counter.estimate_cost(1000, 1000, "MiniMax-M2.7") == 0.0015
 
     def test_record_usage(self, token_counter):
@@ -37,14 +38,17 @@ class TestTokenCounter:
             token_counter.detect_model_from_url(
                 "https://api.minimaxi.com/anthropic/v1/messages"
             )
-            == "MiniMax-M3"
+            == "MiniMax-M3.1-Flash"
         )
 
     def test_detect_minimax_model_from_request(self, token_counter):
+        url = "https://api.minimax.io/v1/chat/completions"
         assert (
-            token_counter.detect_model_from_request(
-                "https://api.minimax.io/v1/chat/completions", '{"model":"MiniMax-M3"}'
-            )
+            token_counter.detect_model_from_request(url, '{"model":"MiniMax-M3.1-Flash"}')
+            == "MiniMax-M3.1-Flash"
+        )
+        assert (
+            token_counter.detect_model_from_request(url, '{"model":"MiniMax-M3"}')
             == "MiniMax-M3"
         )
         assert (
@@ -52,6 +56,14 @@ class TestTokenCounter:
                 "https://api.minimaxi.com/anthropic/v1/messages", '{"model":"MiniMax-M2.7"}'
             )
             == "MiniMax-M2.7"
+        )
+        assert (
+            token_counter.detect_model_from_request(url, '{"model":"custom-legacy-model"}')
+            == "custom-legacy-model"
+        )
+        assert (
+            token_counter.detect_model_from_request(url, '{"messages":[]}')
+            == "MiniMax-M3.1-Flash"
         )
 
 
