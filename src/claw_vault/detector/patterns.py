@@ -216,6 +216,13 @@ BUILTIN_PATTERNS: list[DetectionPattern] = [
         risk_score=6.0,
         description="TRON wallet address",
     ),
+    DetectionPattern(
+        category=PatternCategory.BLOCKCHAIN_WALLET,
+        name="nano_address",
+        regex=_compile(r"\b(?:nano|xrb)_[13][13-9a-km-uw-z]{59}\b"),
+        risk_score=6.0,
+        description="Nano (XNO) wallet address",
+    ),
     # Blockchain — Private Keys
     DetectionPattern(
         category=PatternCategory.BLOCKCHAIN_PRIVATE_KEY,
