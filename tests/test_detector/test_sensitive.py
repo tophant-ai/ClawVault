@@ -54,6 +54,18 @@ class TestSensitiveDetector:
         assert len(results) >= 1
         assert any(r.category == PatternCategory.SSH_KEY for r in results)
 
+    def test_detect_nano_address(self, sensitive_detector):
+        address = "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"
+        results = sensitive_detector.detect(f"send the XNO to {address} please")
+        assert any(
+            r.category == PatternCategory.BLOCKCHAIN_WALLET and r.value == address for r in results
+        )
+
+    def test_truncated_nano_address_not_detected(self, sensitive_detector):
+        text = "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr"
+        results = sensitive_detector.detect(text)
+        assert not any(r.category == PatternCategory.BLOCKCHAIN_WALLET for r in results)
+
     def test_detect_china_phone(self, sensitive_detector):
         text = "联系电话：13812345678"
         results = sensitive_detector.detect(text)
